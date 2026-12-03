@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+
+{% block title %}GestureGlow — ASL Recognition{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Engine badge and sidebar engine-status block —
+       small enough to live here rather than in base.css */
+    .engine-badge {
+        display: none; align-items: center; gap: 4px;
+        padding: 3px 10px; border-radius: 20px;
+        font-size: 11px; font-weight: 600;
+        font-family: var(--font-body);
+        border: 1.5px solid currentColor; margin-top: 6px;
+    }
+    .engine-status-block {
+        margin-top: 14px; padding: 12px 14px;
+        background: var(--surface-2); border-radius: var(--radius);
+        border: 1.5px solid var(--border);
+    }
+    .engine-status-row {
+        display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+    }
+    .engine-status-row:last-child { margin-bottom: 0; }
+    .engine-dot {
+        width: 7px; height: 7px; border-radius: 50%;
+        background: #c0b8d8; flex-shrink: 0; transition: background .3s;
+    }
+    .engine-label { font-size: 10.5px; color: var(--text-muted); font-weight: 500; flex: 1; }
+    .lstm-buffer-wrap { margin-top: 6px; }
+    .lstm-buffer-label { font-size: 10px; color: var(--text-dim); margin-bottom: 3px; }
+    .lstm-buffer-track { height: 4px; background: var(--surface-3); border-radius: 2px; overflow: hidden; }
+    .lstm-buffer-fill  { height: 100%; width: 0%; background: var(--teal); border-radius: 2px; transition: width .4s ease; }
+    .engine-tag { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 5px; background: var(--purple-light); color: var(--purple); }
+    .engine-tag.lstm { background: var(--teal-light); color: var(--teal); }
+    #navLearn.active { background: var(--teal-light); color: var(--teal); border-color: rgba(43,191,164,.3); }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+
+    <!-- ── Sidebar ── -->
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                    <path d="M14 4 L10 8 L10 16 L14 20 L18 16 L18 8 Z" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                    <circle cx="10" cy="8" r="2" fill="currentColor"/>
+                    <circle cx="18" cy="8" r="2" fill="currentColor"/>
+                    <circle cx="14" cy="20" r="2" fill="currentColor"/>
+                    <path d="M6 12 L10 12" stroke="currentColor" stroke-width="1.5"/>
+                    <path d="M18 12 L22 12" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+            </div>
+            <span class="brand-name">Gesture<br><em>Glow</em></span>
+        </div>
+
+        <nav class="side-nav">
+            <button class="nav-item active" id="navSignToText" onclick="switchMode('sign-to-text')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/>
+                    <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/>
+                    <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/>
+                    <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+                </svg>
+                <span>Recognize</span>
+            </button>
+
+            <button class="nav-item" id="navTextToSign" onclick="switchMode('text-to-sign')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M12 20h9"/>
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                </svg>
+                <span>Translate</span>
+            </button>
+
+            <button class="nav-item" id="navReference" onclick="switchMode('reference')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <rect x="3" y="3" width="7" height="7"/>
+                    <rect x="14" y="3" width="7" height="7"/>
+                    <rect x="14" y="14" width="7" height="7"/>
+                    <rect x="3" y="14" width="7" height="7"/>
+                </svg>
+                <span>Reference</span>
+            </button>
+
+            <button class="nav-item" id="navLearn" onclick="window.location.href='/learn'">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+                </svg>
+                <span>Learn</span>
+            </button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="status-pill" id="statusPill">
+                <span class="status-dot"></span>
+                <span id="statusText">Connecting...</span>
+            </div>
+            <div class="engine-status-block">
+                <div class="engine-status-row">
+                    <span class="engine-dot" id="geoDot"></span>
+                    <span class="engine-label">Geometry engine</span>
+                </div>
+                <div class="engine-status-row">
+                    <span class="engine-dot" id="lstmDot"></span>
+                    <span class="engine-label">LSTM engine</span>
+                </div>
+                <div class="lstm-buffer-wrap">
+                    <div class="lstm-buffer-label">Frame buffer</div>
+                    <div class="lstm-buffer-track">
+                        <div class="lstm-buffer-fill" id="lstmBufferBar"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ── Main content ── -->
+    <main class="main-content">
+
+        <header class="topbar">
+            <div class="topbar-left">
+                <h1 id="pageTitle">Sign Recognition</h1>
+                <p id="pageSubtitle">Point your camera at your hands to begin</p>
+            </div>
+            <div class="topbar-right">
+                <div class="confidence-meter" id="confidenceMeter" style="display:none;">
+                    <span class="meter-label">Confidence</span>
+                    <div class="meter-bar"><div class="meter-fill" id="meterFill"></div></div>
+                    <span class="meter-val" id="meterVal">0%</span>
+                </div>
+                <button class="clear-btn" onclick="clearTranslation()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>
+                    </svg>
+                    Clear
+                </button>
+            </div>
+        </header>
+
+        <!-- Sign to text -->
+        <div id="signToTextMode" class="mode-panel active">
+            <div class="workspace">
+                <div class="camera-section">
+                    <div class="camera-frame">
+                        <div class="frame-corner tl"></div>
+                        <div class="frame-corner tr"></div>
+                        <div class="frame-corner bl"></div>
+                        <div class="frame-corner br"></div>
+                        <video id="videoElement" autoplay playsinline></video>
+                        <canvas id="canvasElement"></canvas>
+                        <div id="noCamera" class="no-camera">
+                            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+                                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                                <circle cx="12" cy="13" r="4"/>
+                            </svg>
+                            <p>No camera active</p>
+                            <span>Press Start to enable</span>
+                        </div>
+                        <div class="live-badge" id="liveBadge" style="display:none;">
+                            <span class="rec-dot"></span> LIVE
+                        </div>
+                        <div class="detect-chip" id="detectChip" style="display:none;">
+                            <span class="chip-sign" id="chipSign">—</span>
+                            <span class="chip-conf" id="chipConf">0%</span>
+                        </div>
+                    </div>
+                    <div class="camera-controls">
+                        <button id="startCameraBtn" class="btn-cam start" onclick="startCamera()">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                            Start
+                        </button>
+                        <button id="stopCameraBtn" class="btn-cam stop" onclick="stopCamera()" style="display:none;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                <rect x="6" y="4" width="4" height="16"/>
+                                <rect x="14" y="4" width="4" height="16"/>
+                            </svg>
+                            Stop
+                        </button>
+                        <button class="btn-cam add" id="addBtn" onclick="addToTranslation()" style="display:none;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M12 5v14M5 12h14"/>
+                            </svg>
+                            Add Sign
+                        </button>
+                    </div>
+                </div>
+
+                <div class="output-section">
+                    <div class="detection-panel" id="detectionPanel">
+                        <div class="det-label">DETECTED</div>
+                        <div class="det-gesture" id="detectedGesture">—</div>
+                        <div class="det-conf" id="confidenceScore">Waiting for input</div>
+                        <span class="engine-badge" id="engineBadge"></span>
+                    </div>
+
+                    <div class="translation-panel">
+                        <div class="trans-header">
+                            <span class="trans-label">TRANSCRIPT</span>
+                            <button class="speak-btn" id="speakBtn" onclick="speakText()" disabled>
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                                </svg>
+                                Speak
+                            </button>
+                        </div>
+                        <div id="translationOutput" class="trans-output">
+                            <p class="placeholder-text">Signs will appear here...</p>
+                        </div>
+                    </div>
+
+                    <div class="history-log" id="historyContainer" style="display:none;">
+                        <div class="log-label">LOG</div>
+                        <div id="historyList" class="log-list"></div>
+                    </div>
+
+                    <button class="btn-download" onclick="downloadTranscript()" id="downloadBtn" disabled>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        Export Transcript
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Text to sign -->
+        <div id="textToSignMode" class="mode-panel">
+            <div class="translate-workspace">
+                <div class="input-block">
+                    <label class="field-label">INPUT TEXT</label>
+                    <textarea id="textInput" class="text-field" placeholder="Type a word or phrase to convert to ASL..."></textarea>
+                    <button class="btn-convert" onclick="convertTextToSign()">
+                        Convert to ASL
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M5 12h14M12 5l7 7-7 7"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="sign-output-block" id="signAnimation" style="display:none;">
+                    <label class="field-label">SIGN SEQUENCE</label>
+                    <div id="signSequence" class="sign-seq-display"></div>
+                    <p class="seq-note">Perform these handshapes in order, left to right</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reference -->
+        <div id="referenceMode" class="mode-panel">
+            <div class="ref-intro">
+                <p>ASL handshapes rendered as skeletal diagrams. Each shows the finger configuration used in American Sign Language.</p>
+            </div>
+            <div class="sign-grid" id="signGrid"></div>
+        </div>
+
+    </main>
+</div>
+
+<div class="toast" id="toast"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% endblock %}
